@@ -26,6 +26,10 @@ const store = {
   get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)) } catch { alert('Could not save in this browser.') } }
 };
+const criteria = ['Food arrival time', 'Available seating', 'Ambience', 'Taste', 'C/P value'];
+// options run from worst to best
+const options = [['Slow', 'Okay', 'Fast'], ['Hardly any', 'Some', 'Plenty'], ['Poor', 'Pleasant', 'Great'], ['Disappointing', 'Good', 'Excellent'], ['Overpriced', 'Fair', 'Great value']];
+const summary = p => p.levels ? p.levels.map((v, i) => options[i][v - 1]).join(', ') : 'not rated';
 let places = store.get('places', []), map, markers = [];
 
 function el(tag, props = {}, parent = panel){
@@ -40,7 +44,7 @@ function list(){
   const ul = el('ul');
   places.forEach(p => el('li', {
     tabIndex: 0,
-    textContent: `${p.name}  ${'★'.repeat(p.rating)}`,
+    textContent: `${p.name}: ${summary(p)}`,
     onclick: () => { map.panTo(p.pos); edit(p) },
     onkeydown: e => { if (e.key === 'Enter') { map.panTo(p.pos); edit(p) } }
   }, ul));
@@ -48,13 +52,21 @@ function list(){
 function edit(p){
   panel.textContent = '';
   const name = el('input', {placeholder: 'Place name', value: p.name || ''});
-  const rating = el('select');
-  [5,4,3,2,1].forEach(n => el('option', {value: n, textContent: '★'.repeat(n)}, rating));
-  rating.value = p.rating || 5;
+  const selects = criteria.map((c, i) => {
+    const label = el('label', {textContent: c});
+    label.style.cssText = 'display:block;margin-top:8px';
+    const sel = el('select', {}, label);
+    el('option', {value: '', textContent: 'Choose one'}, sel);
+    [3,2,1].forEach(n => el('option', {value: n, textContent: options[i][n - 1]}, sel));
+    sel.value = p.levels?.[i] || '';
+    return sel;
+  });
   const text = el('textarea', {rows: 4, placeholder: 'Your review', value: p.text || ''});
   el('button', {className: 'primary', textContent: 'Save review', onclick: () => {
     if (!name.value.trim()) return name.focus();
-    Object.assign(p, {name: name.value.trim(), rating: +rating.value, text: text.value});
+    const missing = selects.find(x => !x.value);
+    if (missing) return missing.focus();
+    Object.assign(p, {name: name.value.trim(), levels: selects.map(x => +x.value), text: text.value});
     if (!places.includes(p)) places.push(p);
     store.set('places', places); draw(); list();
   }});
