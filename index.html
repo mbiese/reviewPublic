@@ -65,7 +65,7 @@ async function searchGoogle(){
     m.addListener('click', () => auth.currentUser && show(p.location.toJSON(), p));
     return m;
   });
-  list();
+  draw(); list();
 }
 let me;
 function nearMe(){
@@ -80,6 +80,7 @@ function nearMe(){
     google.maps.event.addListenerOnce(map, 'idle', () => searchGoogle().catch(err => alert(err.message)));
   }, () => alert('Could not get your location. Allow location access and try again.'), {enableHighAccuracy: true, timeout: 10000});
 }
+const reviewed = p => visible().some(r => near(r, p.location.toJSON()));
 function googleInfo(p){
   const a = el('article');
   el('strong', {textContent: p.displayName}, a);
@@ -131,7 +132,7 @@ function list(){
   min.onchange = () => { gMin = +min.value };
   button('Search this area', searchGoogle, g);
   button('Hide Google places', () => { clearGoogle(); list() }, g);
-  gPlaces.forEach(p => {
+  gPlaces.filter(p => !reviewed(p)).forEach(p => {
     const a = googleInfo(p);
     g.append(a);
   });
@@ -197,6 +198,7 @@ async function removeAccount(){
 }
 
 function draw(){
+  gMarkers.forEach((m, i) => m.setMap(reviewed(gPlaces[i]) ? null : map));
   markers.forEach(m => m.setMap(null));
   markers = shown().map(r => {
     const m = new google.maps.Marker({map, position: {lat: r.lat, lng: r.lng}, title: r.place, icon: {
