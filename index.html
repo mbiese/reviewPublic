@@ -47,6 +47,47 @@ const button = (text, onclick, parent, cls = '') => el('button', {textContent: t
 const visible = () => reviews.filter(r => !blocked.has(r.uid));
 const filters = [0,0,0,0,0];
 const shown = () => visible().filter(r => filters.every((f, i) => r.levels[i] >= f));
+let gMin = 0, gPlaces = [], gMarkers = [];
+function clearGoogle(){ gMarkers.forEach(m => m.setMap(null)); gMarkers = []; gPlaces = []; }
+async function searchGoogle(){
+  const {Place} = await google.maps.importLibrary('places');
+  const center = map.getCenter(), ne = map.getBounds().getNorthEast();
+  const radius = Math.min(50000, Math.max(200, Math.abs(ne.lat() - center.lat()) * 111000));
+  const {places} = await Place.searchNearby({
+    fields: ['displayName','location','rating','userRatingCount','googleMapsURI','attributions'],
+    locationRestriction: {center, radius}, includedTypes: ['restaurant','cafe'], maxResultCount: 20
+  });
+  if (!auth.currentUser) return;
+  clearGoogle();
+  gPlaces = places.filter(p => (p.rating || 0) >= gMin);
+  gMarkers = gPlaces.map(p => {
+    const m = new google.maps.Marker({map, position: p.location, title: `${p.displayName}: ${p.rating ?? 'no'} stars on Google`});
+    m.addListener('click', () => auth.currentUser && show(p.location.toJSON(), p));
+    return m;
+  });
+  list();
+}
+let me;
+function nearMe(){
+  if (!navigator.geolocation) return alert('Location is not available in this browser.');
+  navigator.geolocation.getCurrentPosition(({coords}) => {
+    const position = {lat: coords.latitude, lng: coords.longitude};
+    map.setCenter(position); map.setZoom(16);
+    me?.setMap(null);
+    me = new google.maps.Marker({map, position, title: 'You are here', icon: {
+      path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#2f7de1', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2
+    }});
+    google.maps.event.addListenerOnce(map, 'idle', () => searchGoogle().catch(err => alert(err.message)));
+  }, () => alert('Could not get your location. Allow location access and try again.'), {enableHighAccuracy: true, timeout: 10000});
+}
+function googleInfo(p){
+  const a = el('article');
+  el('strong', {textContent: p.displayName}, a);
+  el('div', {textContent: `${p.rating ?? 'No'} stars, ${p.userRatingCount ?? 0} ratings · Google Maps`}, a);
+  el('a', {textContent: 'Read reviews on Google Maps', href: p.googleMapsURI, target: '_blank', rel: 'noopener'}, a);
+  (p.attributions || []).forEach(x => el('div', {textContent: x.provider}, a));
+  return a;
+}
 const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0002 && Math.abs(a.lng - b.lng) < 0.0003;
 
 function signIn(){
@@ -69,6 +110,7 @@ function list(){
   panel.textContent = '';
   panel.classList.remove('login');
   el('strong', {textContent: 'Reviews'});
+  button('Search near me', nearMe, panel, 'primary');
   const box = el('details', {open: filters.some(f => f)});
   el('summary', {textContent: filters.some(f => f) ? 'Filter (on)' : 'Filter'}, box);
   criteria.forEach((c, i) => {
@@ -81,13 +123,26 @@ function list(){
   });
   button('Clear filter', () => { filters.fill(0); draw(); list() }, box);
   if (!shown().length) el('p', {textContent: visible().length ? 'No reviews match your filter.' : 'Tap the map to write the first review.'});
+  const g = el('details', {open: gPlaces.length > 0});
+  el('summary', {textContent: 'Google rating filter'}, g);
+  const min = el('select', {}, g);
+  [[0,'Any rating'],[3.5,'3.5+ stars'],[4,'4.0+ stars'],[4.5,'4.5+ stars']].forEach(([v, t]) => el('option', {value: v, textContent: t}, min));
+  min.value = gMin;
+  min.onchange = () => { gMin = +min.value };
+  button('Search this area', searchGoogle, g);
+  button('Hide Google places', () => { clearGoogle(); list() }, g);
+  gPlaces.forEach(p => {
+    const a = googleInfo(p);
+    g.append(a);
+  });
   shown().forEach(r => button(`${r.place} (${r.author})`, () => { map.panTo(r); show(r) }));
   button('Sign out', () => signOut(auth));
   button('Delete my account', removeAccount);
 }
 
-function show(pos){
+function show(pos, found){
   panel.textContent = '';
+  if (found) googleInfo(found);
   const here = visible().filter(r => near(r, pos));
   here.forEach(r => {
     const a = el('article');
@@ -154,7 +209,7 @@ function draw(){
 
 function start(){
   onAuthStateChanged(auth, user => {
-    stops.forEach(stop => stop()); stops = []; reviews = []; blocked = new Set(); draw();
+    stops.forEach(stop => stop()); stops = []; me?.setMap(null); clearGoogle(); reviews = []; blocked = new Set(); draw();
     if (!user) return signIn();
     list();
     const fail = err => alert(err.message);
@@ -174,11 +229,14 @@ window.initMap = () => {
     center: {lat: 51.9225, lng: 4.4792}, zoom: 13,
     mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
     styles: [
-      {featureType: 'water', stylers: [{color: '#c6e2ee'}]},
-      {featureType: 'landscape', stylers: [{color: '#dfadbb'}]},
-      {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#d5ecd4'}]},
-      {featureType: 'road', elementType: 'geometry', stylers: [{color: '#ffffff'}]},
-      {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#ffe1c6'}]},
+      {featureType: 'water', stylers: [{color: '#b9cfc8'}]},
+      {featureType: 'landscape', stylers: [{color: '#efd3d0'}]},
+      {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#cfd3ae'}]},
+      {featureType: 'road', elementType: 'geometry', stylers: [{color: '#fbf3e4'}]},
+      {elementType: 'labels.text.fill', stylers: [{color: '#6b4f3a'}]},
+      {elementType: 'labels.text.stroke', stylers: [{color: '#f7ead9'}]},
+      {featureType: 'administrative', elementType: 'geometry.stroke', stylers: [{color: '#a88b6c'}]},
+      {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#d9b48c'}]},
       {featureType: 'transit', stylers: [{visibility: 'off'}]}
     ]
   });
