@@ -10,6 +10,7 @@
 html,body,#map{margin:0;height:100%;font:16px system-ui,sans-serif;color:var(--fg)}
 .panel{position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:var(--bg);border-top:3px solid var(--accent);padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box}
 @media(min-width:700px){.panel{top:12px;left:12px;bottom:auto;right:auto;width:340px;max-height:85%}}
+.panel.login{inset:0;width:auto;max-height:none;border:0;padding:calc(48px + env(safe-area-inset-top)) max(24px,calc(50% - 170px))}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;box-sizing:border-box;margin-top:8px}
 .primary{background:var(--accent);color:var(--bg)}
 label{display:block;margin-top:8px}
@@ -50,6 +51,7 @@ const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0002 && Math.abs(a.lng - b.ln
 
 function signIn(){
   panel.textContent = '';
+  panel.classList.add('login');
   el('strong', {textContent: 'Sign in to see and write reviews'});
   const name = el('input', {placeholder: 'Display name (new accounts)', maxLength: 30});
   const email = el('input', {type: 'email', placeholder: 'Email'});
@@ -65,6 +67,7 @@ function signIn(){
 
 function list(){
   panel.textContent = '';
+  panel.classList.remove('login');
   el('strong', {textContent: 'Reviews'});
   const box = el('details', {open: filters.some(f => f)});
   el('summary', {textContent: filters.some(f => f) ? 'Filter (on)' : 'Filter'}, box);
