@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>My places</title>
 <style>
-:root{--bg:#fff;--fg:#14283a;--line:#c5d0d8;--accent:#0b6e69;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#14222e;--fg:#eef3f6;--line:#3b5061;--accent:#4cc2b8;color-scheme:dark}}
+:root{--bg:#fff;--fg:#14283a;--line:#c5d0d8;--accent:#7c6aa8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#14222e;--fg:#eef3f6;--line:#3b5061;--accent:#c9b8ee;color-scheme:dark}}
 html,body,#map{margin:0;height:100%;font:16px system-ui,sans-serif;color:var(--fg)}
 .panel{position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:var(--bg);border-top:3px solid var(--accent);padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box}
 @media(min-width:700px){.panel{top:12px;left:12px;bottom:auto;right:auto;width:340px;max-height:85%}}
@@ -80,7 +80,10 @@ function edit(p){
 function draw(){
   markers.forEach(m => m.setMap(null));
   markers = places.map(p => {
-    const m = new google.maps.Marker({map, position: p.pos, title: p.name});
+    const m = new google.maps.Marker({map, position: p.pos, title: p.name, icon: {
+      path: 'M0 0C-10-11-8-28 0-28S10-11 0 0Z', fillColor: '#8e6cc8', fillOpacity: 1,
+      strokeColor: '#ffffff', strokeWeight: 1.5
+    }});
     m.addListener('click', () => edit(p));
     return m;
   });
@@ -89,9 +92,11 @@ window.initMap = () => {
   map = new google.maps.Map(document.getElementById('map'), {
     center: {lat: 51.9225, lng: 4.4792}, zoom: 13,
     styles: [
-      {featureType: 'water', stylers: [{color: '#9ed0e6'}]},
-      {featureType: 'landscape', stylers: [{color: '#f4f1ea'}]},
+      {featureType: 'water', stylers: [{color: '#c6e2ee'}]},
+      {featureType: 'landscape', stylers: [{color: '#fbf1f3'}]},
       {featureType: 'road', elementType: 'geometry', stylers: [{color: '#ffffff'}]},
+      {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#d5ecd4'}]},
+      {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#ffe1c6'}]},
       {featureType: 'transit', stylers: [{visibility: 'off'}]},
     ],
     mapTypeControl: false, streetViewControl: false, fullscreenControl: false
