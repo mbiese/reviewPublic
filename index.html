@@ -24,7 +24,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, deleteUser, EmailAuthProvider, reauthenticateWithCredential } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, collection, doc, addDoc, setDoc, deleteDoc, getDocs, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
-const MAPS_KEY = 'PASTE_YOUR_MAPS_KEY_HERE';
+const MAPS_KEY = 'AIzaSyCoyksUE0_PGvLqGxA7llK9vOp8ekEjCtA';
 const app = initializeApp({
   apiKey: 'AIzaSyDzbyZ2Bvp3IsephrOsdcuXg6vxyzqu0Yc',
   authDomain: 'reviews-519408.firebaseapp.com',
@@ -172,7 +172,7 @@ window.initMap = () => {
     mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
     styles: [
       {featureType: 'water', stylers: [{color: '#c6e2ee'}]},
-      {featureType: 'landscape', stylers: [{color: '#fbf1f3'}]},
+      {featureType: 'landscape', stylers: [{color: '#dfadbb'}]},
       {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#d5ecd4'}]},
       {featureType: 'road', elementType: 'geometry', stylers: [{color: '#ffffff'}]},
       {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#ffe1c6'}]},
