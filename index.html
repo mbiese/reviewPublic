@@ -5,126 +5,187 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>My places</title>
 <style>
-:root{--bg:#fff;--fg:#14283a;--line:#c5d0d8;--accent:#7c6aa8;color-scheme:light}
+:root{--bg:#fff;--fg:#14283a;--line:#d5cfe0;--accent:#7c6aa8;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#14222e;--fg:#eef3f6;--line:#3b5061;--accent:#c9b8ee;color-scheme:dark}}
 html,body,#map{margin:0;height:100%;font:16px system-ui,sans-serif;color:var(--fg)}
 .panel{position:fixed;left:0;right:0;bottom:0;max-height:55%;overflow:auto;background:var(--bg);border-top:3px solid var(--accent);padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box}
 @media(min-width:700px){.panel{top:12px;left:12px;bottom:auto;right:auto;width:340px;max-height:85%}}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;box-sizing:border-box;margin-top:8px}
-button{cursor:pointer}
-.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
-li{cursor:pointer;padding:8px 0;border-bottom:1px solid var(--line)}
-ul{list-style:none;margin:8px 0 0;padding:0}
+.primary{background:var(--accent);color:var(--bg)}
+label{display:block;margin-top:8px}
+article{border-bottom:1px solid var(--line);padding:10px 0}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div class="panel" id="panel"></div>
-<script>
+<div class="panel" id="panel">Loading…</div>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, deleteUser, EmailAuthProvider, reauthenticateWithCredential } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getFirestore, collection, doc, addDoc, setDoc, deleteDoc, getDocs, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
+const MAPS_KEY = 'PASTE_YOUR_MAPS_KEY_HERE';
+const app = initializeApp({
+  apiKey: 'AIzaSyDzbyZ2Bvp3IsephrOsdcuXg6vxyzqu0Yc',
+  authDomain: 'reviews-519408.firebaseapp.com',
+  projectId: 'reviews-519408',
+  appId: '1:620118727473:web:d70c37c384a3b0778f6e10'
+});
+const auth = getAuth(app), db = getFirestore(app);
+const options = [['Slow','Okay','Fast'],['Hardly any','Some','Plenty'],['Poor','Pleasant','Great'],['Disappointing','Good','Excellent'],['Overpriced','Fair','Great value']];
+const criteria = ['Food arrival time','Available seating','Ambience','Taste','C/P value'];
 const panel = document.getElementById('panel');
-const store = {
-  get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
-  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)) } catch { alert('Could not save in this browser.') } }
-};
-const criteria = ['Food arrival time', 'Available seating', 'Ambience', 'Taste', 'C/P value'];
-// options run from worst to best
-const options = [['Slow', 'Okay', 'Fast'], ['Hardly any', 'Some', 'Plenty'], ['Poor', 'Pleasant', 'Great'], ['Disappointing', 'Good', 'Excellent'], ['Overpriced', 'Fair', 'Great value']];
-const summary = p => p.levels ? p.levels.map((v, i) => options[i][v - 1]).join(', ') : 'not rated';
-let places = store.get('places', []), map, markers = [];
+let map, reviews = [], blocked = new Set(), markers = [], stops = [];
 
 function el(tag, props = {}, parent = panel){
   const e = Object.assign(document.createElement(tag), props);
   parent.append(e);
   return e;
 }
+const button = (text, onclick, parent, cls = '') => el('button', {textContent: text, className: cls, onclick: () => Promise.resolve(onclick()).catch(err => alert(err.message))}, parent);
+const visible = () => reviews.filter(r => !blocked.has(r.uid));
+const filters = [0,0,0,0,0];
+const shown = () => visible().filter(r => filters.every((f, i) => r.levels[i] >= f));
+const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0002 && Math.abs(a.lng - b.lng) < 0.0003;
+
+function signIn(){
+  panel.textContent = '';
+  el('strong', {textContent: 'Sign in to see and write reviews'});
+  const name = el('input', {placeholder: 'Display name (new accounts)', maxLength: 30});
+  const email = el('input', {type: 'email', placeholder: 'Email'});
+  const pass = el('input', {type: 'password', placeholder: 'Password'});
+  button('Sign in', () => signInWithEmailAndPassword(auth, email.value, pass.value), panel, 'primary');
+  button('Create account', async () => {
+    if (!name.value.trim()) return name.focus();
+    const c = await createUserWithEmailAndPassword(auth, email.value, pass.value);
+    await updateProfile(c.user, {displayName: name.value.trim()});
+  });
+  button('Forgot password', async () => { await sendPasswordResetEmail(auth, email.value); alert('Check your email.') });
+}
+
 function list(){
   panel.textContent = '';
-  el('strong', {textContent: 'My places'});
-  if (!places.length) el('p', {textContent: 'Tap the map to add your first place.'});
-  const ul = el('ul');
-  places.forEach(p => el('li', {
-    tabIndex: 0,
-    textContent: `${p.name}: ${summary(p)}`,
-    onclick: () => { map.panTo(p.pos); edit(p) },
-    onkeydown: e => { if (e.key === 'Enter') { map.panTo(p.pos); edit(p) } }
-  }, ul));
-}
-function edit(p){
-  panel.textContent = '';
-  const name = el('input', {placeholder: 'Place name', value: p.name || ''});
-  const selects = criteria.map((c, i) => {
-    const label = el('label', {textContent: c});
-    label.style.cssText = 'display:block;margin-top:8px';
-    const sel = el('select', {}, label);
-    el('option', {value: '', textContent: 'Choose one'}, sel);
-    [3,2,1].forEach(n => el('option', {value: n, textContent: options[i][n - 1]}, sel));
-    sel.value = p.levels?.[i] || '';
-    return sel;
+  el('strong', {textContent: 'Reviews'});
+  const box = el('details', {open: filters.some(f => f)});
+  el('summary', {textContent: filters.some(f => f) ? 'Filter (on)' : 'Filter'}, box);
+  criteria.forEach((c, i) => {
+    const sel = el('select', {}, el('label', {textContent: c}, box));
+    el('option', {value: 0, textContent: 'Any'}, sel);
+    el('option', {value: 2, textContent: `${options[i][1]} or better`}, sel);
+    el('option', {value: 3, textContent: `${options[i][2]} only`}, sel);
+    sel.value = filters[i];
+    sel.onchange = () => { filters[i] = +sel.value; draw(); list() };
   });
-  const text = el('textarea', {rows: 4, placeholder: 'Your review', value: p.text || ''});
-  el('button', {className: 'primary', textContent: 'Save review', onclick: () => {
-    if (!name.value.trim()) return name.focus();
-    const missing = selects.find(x => !x.value);
-    if (missing) return missing.focus();
-    Object.assign(p, {name: name.value.trim(), levels: selects.map(x => +x.value), text: text.value});
-    if (!places.includes(p)) places.push(p);
-    store.set('places', places); draw(); list();
-  }});
-  if (places.includes(p)) el('button', {textContent: 'Delete place', onclick: () => {
-    if (!confirm('Delete this place?')) return;
-    places = places.filter(x => x !== p);
-    store.set('places', places); draw(); list();
-  }});
-  el('button', {textContent: 'Cancel', onclick: list});
+  button('Clear filter', () => { filters.fill(0); draw(); list() }, box);
+  if (!shown().length) el('p', {textContent: visible().length ? 'No reviews match your filter.' : 'Tap the map to write the first review.'});
+  shown().forEach(r => button(`${r.place} (${r.author})`, () => { map.panTo(r); show(r) }));
+  button('Sign out', () => signOut(auth));
+  button('Delete my account', removeAccount);
 }
+
+function show(pos){
+  panel.textContent = '';
+  const here = visible().filter(r => near(r, pos));
+  here.forEach(r => {
+    const a = el('article');
+    el('strong', {textContent: `${r.place}, by ${r.author}`}, a);
+    r.levels.forEach((v, i) => el('div', {textContent: `${criteria[i]}: ${options[i][v - 1]}`}, a));
+    el('p', {textContent: r.text}, a);
+    if (r.uid === auth.currentUser.uid) {
+      button('Edit', () => edit(r), a);
+      button('Delete', async () => { if (confirm('Delete this review?')) { await deleteDoc(doc(db, 'reviews', r.id)); list() } }, a);
+    } else {
+      button('Report', async () => {
+        await setDoc(doc(db, 'reports', `${r.id}_${auth.currentUser.uid}`), {reviewId: r.id, by: auth.currentUser.uid, at: Date.now()});
+        alert('Reported.');
+      }, a);
+      button('Block this user', async () => { await setDoc(doc(db, 'users', auth.currentUser.uid, 'blocked', r.uid), {}); list() }, a);
+    }
+  });
+  button('Write a review here', () => edit({lat: pos.lat, lng: pos.lng, place: here[0]?.place}), panel, 'primary');
+  button('Back', list);
+}
+
+function edit(r){
+  panel.textContent = '';
+  const place = el('input', {placeholder: 'Place name', value: r.place || '', maxLength: 80});
+  const selects = criteria.map((c, i) => {
+    const s = el('select', {}, el('label', {textContent: c}));
+    el('option', {value: '', textContent: 'Choose one'}, s);
+    [3,2,1].forEach(n => el('option', {value: n, textContent: options[i][n - 1]}, s));
+    s.value = r.levels?.[i] || '';
+    return s;
+  });
+  const text = el('textarea', {rows: 3, placeholder: 'Your review', value: r.text || '', maxLength: 1000});
+  button('Save review', async () => {
+    const missing = [place, ...selects].find(x => !x.value.trim());
+    if (missing) return missing.focus();
+    const data = {uid: auth.currentUser.uid, author: auth.currentUser.displayName || 'Anonymous', place: place.value.trim(), lat: r.lat, lng: r.lng, levels: selects.map(s => +s.value), text: text.value};
+    await (r.id ? setDoc(doc(db, 'reviews', r.id), data) : addDoc(collection(db, 'reviews'), data));
+    list();
+  }, panel, 'primary');
+  button('Cancel', list);
+}
+
+async function removeAccount(){
+  const password = prompt('This deletes your account and reviews. Enter your password to confirm.');
+  if (!password) return;
+  const user = auth.currentUser;
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  const mine = await getDocs(query(collection(db, 'reviews'), where('uid', '==', user.uid)));
+  const blocks = await getDocs(collection(db, 'users', user.uid, 'blocked'));
+  await Promise.all([...mine.docs, ...blocks.docs].map(d => deleteDoc(d.ref)));
+  await deleteUser(user);
+}
+
 function draw(){
   markers.forEach(m => m.setMap(null));
-  markers = places.map(p => {
-    const m = new google.maps.Marker({map, position: p.pos, title: p.name, icon: {
-      path: 'M0 0C-10-11-8-28 0-28S10-11 0 0Z', fillColor: '#8e6cc8', fillOpacity: 1,
-      strokeColor: '#ffffff', strokeWeight: 1.5
+  markers = shown().map(r => {
+    const m = new google.maps.Marker({map, position: {lat: r.lat, lng: r.lng}, title: r.place, icon: {
+      path: 'M0 0C-10-11-8-28 0-28S10-11 0 0Z', fillColor: '#8e6cc8', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 1.5
     }});
-    m.addListener('click', () => edit(p));
+    m.addListener('click', () => auth.currentUser && show(r));
     return m;
   });
 }
+
+function start(){
+  onAuthStateChanged(auth, user => {
+    stops.forEach(stop => stop()); stops = []; reviews = []; blocked = new Set(); draw();
+    if (!user) return signIn();
+    list();
+    const fail = err => alert(err.message);
+    stops = [
+      onSnapshot(collection(db, 'reviews'), s => {
+        const first = !reviews.length;
+        reviews = s.docs.map(d => ({...d.data(), id: d.id}));
+        draw(); if (first) list();
+      }, fail),
+      onSnapshot(collection(db, 'users', user.uid, 'blocked'), s => { blocked = new Set(s.docs.map(d => d.id)); draw() }, fail)
+    ];
+  });
+}
+
 window.initMap = () => {
   map = new google.maps.Map(document.getElementById('map'), {
     center: {lat: 51.9225, lng: 4.4792}, zoom: 13,
+    mapTypeControl: false, streetViewControl: false, fullscreenControl: false,
     styles: [
       {featureType: 'water', stylers: [{color: '#c6e2ee'}]},
       {featureType: 'landscape', stylers: [{color: '#fbf1f3'}]},
-      {featureType: 'road', elementType: 'geometry', stylers: [{color: '#ffffff'}]},
       {featureType: 'poi.park', elementType: 'geometry', stylers: [{color: '#d5ecd4'}]},
+      {featureType: 'road', elementType: 'geometry', stylers: [{color: '#ffffff'}]},
       {featureType: 'road.highway', elementType: 'geometry', stylers: [{color: '#ffe1c6'}]},
-      {featureType: 'transit', stylers: [{visibility: 'off'}]},
-    ],
-    mapTypeControl: false, streetViewControl: false, fullscreenControl: false
+      {featureType: 'transit', stylers: [{visibility: 'off'}]}
+    ]
   });
   map.addListener('click', e => {
-    if (e.placeId) e.stop(); // blocks Google's own info window and rating
-    edit({pos: e.latLng.toJSON()});
+    if (e.placeId) e.stop();
+    if (auth.currentUser) show(e.latLng.toJSON());
   });
-  draw(); list();
+  start();
 };
-window.gm_authFailure = () => {
-  try { localStorage.removeItem('key') } catch {}
-  alert('Google rejected the API key. Reload and enter it again.');
-};
-function load(key){
-  el('script', {src: `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=initMap&loading=async`}, document.head);
-}
-const saved = store.get('key');
-if (saved) load(saved);
-else {
-  el('p', {textContent: 'Paste your Google Maps API key to start.'});
-  const input = el('input', {placeholder: 'API key'});
-  el('button', {className: 'primary', textContent: 'Show map', onclick: () => {
-    const k = input.value.trim();
-    if (!k) return;
-    store.set('key', k); panel.textContent = ''; load(k);
-  }});
-}
+el('script', {src: `https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&callback=initMap&loading=async`}, document.head);
 </script>
 </body>
 </html>
